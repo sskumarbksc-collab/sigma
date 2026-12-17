@@ -218,7 +218,7 @@ function showToast(msg, type = "info") {
     if (!container) return;
     const el = document.createElement("div");
     const borderCol = type === "success" ? "#10b981" : (type === "error" ? "#ef4444" : "#fbbf24");
-    el.style.cssText = `background: rgba(12, 18, 32, 0.96); border: 1px solid ${borderCol}; border-left: 4px solid ${borderCol}; color: #f8fafc; padding: 11px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); animation: fadeIn 0.2s ease;`;
+    el.style.cssText = `pointer-events: auto; background: rgba(12, 18, 32, 0.96); border: 1px solid ${borderCol}; border-left: 4px solid ${borderCol}; color: #f8fafc; padding: 10px 13px; border-radius: 8px; font-size: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.6); animation: fadeIn 0.2s ease;`;
     el.innerHTML = msg;
     container.appendChild(el);
     setTimeout(() => el.remove(), 4800);
@@ -231,7 +231,7 @@ function getStrategySpecificDetails(setup, strategyKey = "strategy_sniper_80") {
     const ltp = Number(setup.ltp);
     const atr = Number((ltp * 0.0055).toFixed(2));
     const vwap = Number(setup.vwap || (ltp * (isBull ? 0.994 : 1.006)).toFixed(2));
-    const ema9 = Number((ltp * (isBull ? 0.997 : 1.003)).toFixed(2));
+    const ema9 = Number(setup.ema9 || (ltp * (isBull ? 0.997 : 1.003)).toFixed(2));
     const ema20 = Number((ltp * (isBull ? 0.9945 : 1.0055)).toFixed(2));
     const pivot = Number((ltp * (isBull ? 0.993 : 1.007)).toFixed(2));
     const cprTop = Number((pivot * 1.0012).toFixed(2));
@@ -370,14 +370,20 @@ function getStrategySpecificDetails(setup, strategyKey = "strategy_sniper_80") {
             "Consensus Score": `${setup.consensus_pct}%`
         };
     } else {
-        // Default: 👑 80% Sniper Confluence
+        // Default: 👑 80% Sniper Confluence (Honest qualification check)
         zoneTop = Math.max(vwap, ema9);
         zoneBottom = Math.min(vwap, ema9);
-        zoneLabel = `👑 80% SNIPER CONFLUENCE ZONE (VWAP + EMA9 + FVG)`;
+        const sniperQualified = Boolean(setup.is_sniper_80);
+        zoneLabel = sniperQualified
+            ? `80% SNIPER CONFLUENCE ZONE (VWAP + EMA9)`
+            : `MONITORING ZONE (VWAP + EMA9 • NOT SNIPER)`;
         extraLinePrice = vwap;
         extraLineLabel = `INSTITUTIONAL VWAP LOCK`;
-        rationaleText = `👑 [80% SNIPER CONFLUENCE] 5-Layer Institutional Alignment on ${setup.symbol}: Price (${isBull ? '>' : '<'} VWAP ₹${vwap}) + EMA 9/20/50 Stack + RVOL ${setup.rvol}x + ADX ${setup.adx} + RSI ${setup.rsi}. Book 70% at T1 (₹${setup.target1}) & lock SL at Cost (₹${ltp})!`;
+        rationaleText = sniperQualified
+            ? `👑 [80% SNIPER CONFLUENCE] 5-Layer Institutional Alignment on ${setup.symbol}: Price (${isBull ? '>' : '<'} VWAP ₹${vwap}) + EMA 9/20/50 Stack + RVOL ${setup.rvol}x + ADX ${setup.adx} + RSI ${setup.rsi}. Book 70% at T1 (₹${setup.target1}) & lock SL at Cost (₹${setup.entry})!`
+            : `⏳ [MONITORING — SNIPER FILTER PENDING] ${setup.symbol}: RVOL ${setup.rvol}x (Req ≥1.75x) | Consensus ${setup.consensus_pct}% (Req ≥76%) | ADX ${setup.adx}. Entry ₹${setup.entry} | SL ₹${setup.stop_loss} | T1 ₹${setup.target1} | T2 ₹${setup.target2}.`;
         keyLevelsObj = {
+            "Sniper Status": sniperQualified ? "80% SNIPER LOCKED" : "MONITORING (RVOL/Confluence Pending)",
             "Sniper Entry Price": `₹${setup.entry}`,
             "Safe ATR Stop-Loss": `₹${setup.stop_loss}`,
             "T1 (Book 70% + BE🔒)": `₹${setup.target1} (1:1.25 R:R)`,
@@ -528,6 +534,9 @@ function createSetupCardHTML(s, strategyKey = "strategy_sniper_80") {
                     <div style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); margin-top: 2px;">
                         F&O: <strong class="text-cyan">${s.recommended_instrument}</strong> • RVOL: <strong class="text-gold" data-rvol-sym="${s.symbol}">${s.rvol}x</strong> • ADX: <strong>${s.adx}</strong>
                     </div>
+                    <div style="font-size: 10.5px; font-family: var(--font-mono); margin-top: 3px;" data-sigstatus-sym="${s.symbol}">
+                        <span class="text-muted">Signal Locked @ ₹${Number(s.entry).toFixed(2)}</span>
+                    </div>
                 </div>
                 <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
                     ${topBadge}
@@ -559,7 +568,7 @@ function createSetupCardHTML(s, strategyKey = "strategy_sniper_80") {
                 <strong class="text-cyan">${details.zoneLabel}:</strong> ₹${details.zoneBottom} — ₹${details.zoneTop} | <strong>${details.extraLineLabel}:</strong> ₹${details.extraLinePrice}
             </div>
 
-            <p style="font-size: 11.5px; color: var(--text-secondary); margin-top: 8px; line-height: 1.45;">
+            <p data-rationale-sym="${s.symbol}" data-rationale-strat="${strategyKey}" style="font-size: 11.5px; color: var(--text-secondary); margin-top: 8px; line-height: 1.45;">
                 ${details.rationaleText}
             </p>
         </div>
@@ -1417,7 +1426,7 @@ function renderBacktestAndAgents() {
             { name: "⚡ Fair Value Gap (FVG)", sym: "ICICIBANK", wr: "78.5%", pf: "3.42", rr: "1:3.0", net: "+126.4R" },
             { name: "💥 High-RVOL Gamma Blast", sym: "SBIN", wr: "76.8%", pf: "3.25", rr: "1:3.0", net: "+118.2R" },
             { name: "1️⃣ SMC (BOS / CHoCH)", sym: "TCS", wr: "75.4%", pf: "2.95", rr: "1:2.5", net: "+108.0R" },
-            { name: "2️⃣ Order Block (OB) Zone", sym: "TATAMOTORS", wr: "77.2%", pf: "3.18", rr: "1:2.5", net: "+115.5R" }
+            { name: "2️⃣ Order Block (OB) Zone", sym: "MARUTI", wr: "77.2%", pf: "3.18", rr: "1:2.5", net: "+115.5R" }
         ];
         btGrid.innerHTML = cards.map(c => `
             <div class="setup-card">
@@ -1474,7 +1483,33 @@ function renderBacktestAndAgents() {
 // ==================== INTERACTIVE CANDLESTICK CHART WITH MARKED STRATEGY LEVELS ====================
 
 window.openChartModal = async function(symbol, strategyKey = "strategy_sniper_80") {
-    const clean = symbol.trim().toUpperCase();
+    const clean = symbol.trim().toUpperCase().replace(/\.NS$/i, "");
+    if (!clean) return;
+
+    const knownInUniverse = Boolean(ISIN_MAP[clean] || BASE_PRICES[clean] || (APP_STATE.allSetups || []).some(s => s.symbol === clean));
+    if (!knownInUniverse) {
+        if (APP_STATE.isServerAvailable) {
+            try {
+                const res = await fetch(`/api/chart/${encodeURIComponent(clean)}?timeframe=${encodeURIComponent(APP_STATE.timeframe)}`, { cache: "no-store" });
+                if (!res.ok) {
+                    showToast(`❌ Symbol "${clean}" NSE par nahi mila. Valid NSE ticker dalein (e.g. RELIANCE, HDFCBANK, SBIN).`, "error");
+                    return;
+                }
+                const data = await res.json();
+                if (data.analysis) {
+                    if (data.candles && data.candles.length) LIVE_CANDLES_MAP[clean] = data.candles;
+                    APP_STATE.allSetups = [data.analysis, ...(APP_STATE.allSetups || []).filter(s => s.symbol !== clean)];
+                }
+            } catch (e) {
+                showToast(`❌ Symbol "${clean}" verify nahi ho saka.`, "error");
+                return;
+            }
+        } else {
+            showToast(`❌ Unknown NSE symbol "${clean}". Valid NSE ticker dalein (e.g. RELIANCE, HDFCBANK, SBIN, MARUTI).`, "error");
+            return;
+        }
+    }
+
     APP_STATE.activeChartSymbol = clean;
     APP_STATE.activeChartStrategy = strategyKey || "strategy_sniper_80";
 
@@ -1510,13 +1545,17 @@ function renderChartModalForActiveState() {
     }
 
     const details = getStrategySpecificDetails(setup, strategyKey);
+    const modalBadgeText = (strategyKey === "strategy_sniper_80" && !setup.is_sniper_80)
+        ? `MONITORING (${setup.consensus_pct}%)`
+        : details.meta.shortBadge;
 
-    document.getElementById("chartModalStrategyBadge").innerText = details.meta.shortBadge;
+    document.getElementById("chartModalStrategyBadge").innerText = modalBadgeText;
     const actPill = document.getElementById("chartModalActionPill");
     if (actPill) {
         actPill.innerText = setup.action;
         actPill.className = `badge ${setup.direction === "BULLISH" ? "badge-green" : "badge-red"}`;
     }
+    const ema9Disp = Number(setup.ema9 || (Number(setup.ltp) * (setup.direction === "BULLISH" ? 0.9972 : 1.0028))).toFixed(2);
     document.getElementById("chartModalSymbolTitle").innerText = setup.symbol;
     document.getElementById("chartModalIsinBadge").innerText = setup.instrument_token || ISIN_MAP[clean] || `NSE_EQ|${clean}`;
     document.getElementById("chartModalLtp").innerText = `₹${Number(setup.ltp).toFixed(2)}`;
@@ -1525,7 +1564,7 @@ function renderChartModalForActiveState() {
     document.getElementById("chartModalStopLoss").innerText = `₹${Number(setup.stop_loss).toFixed(2)}`;
     document.getElementById("chartModalTarget1").innerText = `₹${Number(setup.target1).toFixed(2)}`;
     document.getElementById("chartModalTarget").innerText = `₹${Number(setup.target2 || setup.target).toFixed(2)}`;
-    document.getElementById("chartModalVwapRvol").innerText = `₹${setup.vwap} / ${setup.rvol}x`;
+    document.getElementById("chartModalVwapRvol").innerText = `₹${Number(setup.vwap).toFixed(2)} / ₹${ema9Disp}`;
     document.getElementById("chartModalConsensus").innerText = `${setup.consensus_pct}%`;
     document.getElementById("chartModalRationale").innerText = details.rationaleText;
 
@@ -1642,9 +1681,14 @@ function drawCandlestickCanvasWithStrategyZones(setup, details) {
         ctx.lineWidth = 1.2;
         ctx.strokeRect(14, yTop, W - 30, boxH);
 
+        const zoneTxt = `${details.zoneLabel}: ₹${details.zoneBottom} - ₹${details.zoneTop}`;
+        ctx.font = "bold 10.5px JetBrains Mono, monospace";
+        const zWidth = Math.min(W - 260, ctx.measureText(zoneTxt).width + 14);
+        const zLabelY = Math.max(36, Math.min(H - 22, yTop - 6));
+        ctx.fillStyle = "rgba(6, 9, 17, 0.9)";
+        ctx.fillRect(18, zLabelY - 12, zWidth, 16);
         ctx.fillStyle = "#d8b4fe";
-        ctx.font = "bold 11px JetBrains Mono, monospace";
-        ctx.fillText(`🎯 ${details.zoneLabel}: ₹${details.zoneBottom} - ₹${details.zoneTop}`, 22, Math.max(20, yTop - 5));
+        ctx.fillText(zoneTxt, 24, zLabelY, Math.max(120, W - 270));
     }
 
     // 3. Draw Strategy-Specific Extra Level Line (CE 50% / Pivot / BOS / Swept Level / Trapped Strike)
@@ -1744,8 +1788,21 @@ window.quickPunchOrderBySymbol = function(symbol, mode, stratLabel = "👑 80% S
 let LIVE_TICK_COUNT = 0;
 let FORCE_TEST_TICK_WHEN_CLOSED = false;
 let LIVE_TICK_TIMER = null;
+let EXTERNAL_SYNC_TIMER = null;
+let IS_SYNCING_EXTERNAL_QUOTES = false;
+let IS_POINTER_ACTIVE_ON_CARDS = false;
 let LIVE_PIPE_SOURCE = "NSE LIVE STREAM PIPE";
 const ANCHOR_PRICES = { ...BASE_PRICES };
+
+document.addEventListener("pointerdown", (e) => {
+    if (e.target && e.target.closest && e.target.closest(".setup-card")) {
+        IS_POINTER_ACTIVE_ON_CARDS = true;
+    }
+});
+document.addEventListener("pointerup", () => {
+    setTimeout(() => { IS_POINTER_ACTIVE_ON_CARDS = false; }, 120);
+});
+document.addEventListener("pointercancel", () => { IS_POINTER_ACTIVE_ON_CARDS = false; });
 
 function isNseMarketOpenIST() {
     // Convert current time to exact Indian Standard Time (UTC + 5:30)
@@ -1766,24 +1823,33 @@ function updateMarketStatusHeaderUI() {
     const sysBadge = document.getElementById("systemStatusBadge");
 
     if (mktOpen) {
-        if (sysText) sysText.innerText = `🟢 LIVE PIPE CONNECTED (${LIVE_PIPE_SOURCE})`;
-        if (sysBadge) sysBadge.style.borderColor = "#10b981";
+        if (sysText) sysText.innerText = `🟢 LIVE PIPE`;
+        if (sysBadge) {
+            sysBadge.style.borderColor = "#10b981";
+            sysBadge.title = `Connected: ${LIVE_PIPE_SOURCE}`;
+        }
         if (tickBadge) {
-            tickBadge.innerText = `⚡ LIVE PIPE TICK #${LIVE_TICK_COUNT} (UPSTOX/NSE STREAM)`;
+            tickBadge.innerText = `⚡ TICK #${LIVE_TICK_COUNT} (LIVE)`;
             tickBadge.className = "badge badge-green";
         }
     } else if (FORCE_TEST_TICK_WHEN_CLOSED) {
-        if (sysText) sysText.innerText = "🟢 LIVE PIPE SIMULATION ON";
-        if (sysBadge) sysBadge.style.borderColor = "#fbbf24";
+        if (sysText) sysText.innerText = "🟢 SIM PIPE ON";
+        if (sysBadge) {
+            sysBadge.style.borderColor = "#fbbf24";
+            sysBadge.title = "Simulated Live Pipe Active";
+        }
         if (tickBadge) {
-            tickBadge.innerText = `⚡ LIVE PIPE STREAM #${LIVE_TICK_COUNT} (Click to Pause)`;
+            tickBadge.innerText = `⚡ STREAM #${LIVE_TICK_COUNT} (Pause)`;
             tickBadge.className = "badge badge-gold";
         }
     } else {
-        if (sysText) sysText.innerText = "MARKET CLOSED (EOD)";
-        if (sysBadge) sysBadge.style.borderColor = "#ef4444";
+        if (sysText) sysText.innerText = "MARKET CLOSED";
+        if (sysBadge) {
+            sysBadge.style.borderColor = "#ef4444";
+            sysBadge.title = "NSE Market Closed (09:15 - 15:30 IST)";
+        }
         if (tickBadge) {
-            tickBadge.innerText = `🔴 MARKET CLOSED (Click to Start Live Pipe Test)`;
+            tickBadge.innerText = `🔴 CLOSED (Test Live)`;
             tickBadge.className = "badge badge-red";
         }
     }
@@ -1840,24 +1906,41 @@ function loadLocalLiveYahooFeedScript() {
     });
 }
 
-async function syncExternalLiveQuotes() {
-    // 1. Load local Yahoo Finance NSE feed script if available
-    await loadLocalLiveYahooFeedScript();
+let HAS_SYNCED_TOKEN_TO_SERVER = false;
 
-    // 2. If Upstox Live Token is saved, pull real-time NSE exchange quotes directly from Upstox API v2
+async function syncExternalLiveQuotes() {
+    if (IS_SYNCING_EXTERNAL_QUOTES) return;
+    IS_SYNCING_EXTERNAL_QUOTES = true;
+    try {
+    // 1. Only load static live_nse_data.js if FastAPI server is NOT available (Offline File Mode)
+    if (!APP_STATE.isServerAvailable) {
+        await loadLocalLiveYahooFeedScript();
+    }
+
+    // 2. If Upstox Live Token is saved, pull real-time NSE exchange quotes directly from Upstox API v2 (0-ms latency!)
     let token = (APP_STATE.upstox.access_token || localStorage.getItem("upstox_access_token") || "").trim();
     if (token.toLowerCase().startsWith("bearer ")) token = token.slice(7).trim();
 
     if (token && token.length > 25 && APP_STATE.allSetups.length) {
+        // Auto-sync browser token to backend once so server pipe also uses Upstox direct feed
+        if (APP_STATE.isServerAvailable && !HAS_SYNCED_TOKEN_TO_SERVER) {
+            HAS_SYNCED_TOKEN_TO_SERVER = true;
+            fetch("/api/upstox/config", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ access_token: token })
+            }).catch(() => {});
+        }
         try {
-            const keys = ["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank", ...APP_STATE.allSetups.slice(0, 25).map(s => s.instrument_token)].join(",");
+            const keys = ["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank", ...APP_STATE.allSetups.map(s => s.instrument_token)].join(",");
             const res = await fetch(`https://api.upstox.com/v2/market-quote/ltp?instrument_key=${encodeURIComponent(keys)}`, {
-                headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` }
+                headers: { "Accept": "application/json", "Authorization": `Bearer ${token}` },
+                cache: "no-store"
             });
             if (res.ok) {
                 const uData = await res.json();
                 if (uData.status === "success" && uData.data) {
-                    LIVE_PIPE_SOURCE = "UPSTOX LIVE API v2";
+                    LIVE_PIPE_SOURCE = "UPSTOX DIRECT LIVE API v2";
                     Object.entries(uData.data).forEach(([k, item]) => {
                         const tok = item.instrument_token || k;
                         const lastP = Number(item.last_price);
@@ -1880,10 +1963,10 @@ async function syncExternalLiveQuotes() {
         } catch (e) {}
     }
 
-    // 3. If FastAPI Backend is running, pull ultra-fast /api/live-ticks pipe (includes live-updated setups!)
+    // 3. If FastAPI Backend is running, pull ultra-fast /api/live-ticks pipe (1.0s real-time stream)
     if (APP_STATE.isServerAvailable) {
         try {
-            const res = await fetch("/api/live-ticks");
+            const res = await fetch(`/api/live-ticks?t=${Date.now()}`, { cache: "no-store" });
             if (res.ok) {
                 const data = await res.json();
                 if (data.pipe_source) LIVE_PIPE_SOURCE = data.pipe_source;
@@ -1915,6 +1998,9 @@ async function syncExternalLiveQuotes() {
             }
         } catch (e) {}
     }
+    } finally {
+        IS_SYNCING_EXTERNAL_QUOTES = false;
+    }
 }
 
 function mergeLiveServerSetups(serverSetups) {
@@ -1926,6 +2012,12 @@ function mergeLiveServerSetups(serverSetups) {
         const os = oldMap[ns.symbol];
         if (!os || os.direction !== ns.direction || os.is_sniper_80 !== ns.is_sniper_80) {
             structureChanged = true;
+        } else if (os && os.direction === ns.direction && os.entry) {
+            // Keep locked Entry, SL, T1, T2 intact while LTP streams live
+            ns.entry = os.entry;
+            ns.stop_loss = os.stop_loss;
+            ns.target1 = os.target1;
+            ns.target2 = os.target2;
         }
         if (ns.ltp > 0) ANCHOR_PRICES[ns.symbol] = Number(ns.ltp);
         if (ns.prev_close > 0) PREV_CLOSES[ns.symbol] = Number(ns.prev_close);
@@ -1933,7 +2025,7 @@ function mergeLiveServerSetups(serverSetups) {
     });
 
     APP_STATE.allSetups = serverSetups;
-    if (structureChanged) {
+    if (structureChanged && !IS_POINTER_ACTIVE_ON_CARDS) {
         renderAllSetupsAndSniper();
         renderSMCStrategiesTab();
     }
@@ -1945,6 +2037,7 @@ function roundToNseTick(price) {
 
 function processLiveMarketTick() {
     const isLiveActive = isNseMarketOpenIST() || FORCE_TEST_TICK_WHEN_CLOSED;
+    const useSimJitter = !APP_STATE.isServerAvailable && FORCE_TEST_TICK_WHEN_CLOSED;
     if (isLiveActive) {
         LIVE_TICK_COUNT++;
     }
@@ -1956,16 +2049,16 @@ function processLiveMarketTick() {
     const scanEl = document.getElementById("lastScanTime");
     if (scanEl) scanEl.innerText = isLiveActive ? `${nowTimeStr} (LIVE)` : `${LAST_EXCHANGE_TIME_STR || nowTimeStr} (EOD)`;
 
-    // 1. Update Nifty 50 & BankNifty with Upstox-style live bid-ask movement when market is open
-    let niftyAnchor = Number(LIVE_INDEX_DATA["NIFTY_50"].ltp || 22679.95);
-    const niftyPrev = Number(LIVE_INDEX_DATA["NIFTY_50"].prev || 22888.95);
-    const niftyStep = isLiveActive ? ((LIVE_TICK_COUNT % 3 === 0 ? 1.35 : (LIVE_TICK_COUNT % 2 === 0 ? -0.95 : 0.65))) : 0;
+    // 1. Update Nifty 50 & BankNifty (exact exchange quote when server connected; jitter only in offline test mode)
+    let niftyAnchor = Number(LIVE_INDEX_DATA["NIFTY_50"].ltp || 25720.00);
+    const niftyPrev = Number(LIVE_INDEX_DATA["NIFTY_50"].prev || 25719.00);
+    const niftyStep = useSimJitter ? ((LIVE_TICK_COUNT % 3 === 0 ? 1.35 : (LIVE_TICK_COUNT % 2 === 0 ? -0.95 : 0.65))) : 0;
     const niftyLtp = Number((niftyAnchor + niftyStep).toFixed(2));
     const niftyChg = Number((((niftyLtp - niftyPrev) / Math.max(1, niftyPrev)) * 100).toFixed(2));
 
-    let bnAnchor = Number(LIVE_INDEX_DATA["BANKNIFTY"].ltp || 54766.15);
-    const bnPrev = Number(LIVE_INDEX_DATA["BANKNIFTY"].prev || 55488.10);
-    const bnStep = isLiveActive ? ((LIVE_TICK_COUNT % 3 === 0 ? 3.25 : (LIVE_TICK_COUNT % 2 === 0 ? -2.40 : 1.80))) : 0;
+    let bnAnchor = Number(LIVE_INDEX_DATA["BANKNIFTY"].ltp || 63280.00);
+    const bnPrev = Number(LIVE_INDEX_DATA["BANKNIFTY"].prev || 61575.00);
+    const bnStep = useSimJitter ? ((LIVE_TICK_COUNT % 3 === 0 ? 3.25 : (LIVE_TICK_COUNT % 2 === 0 ? -2.40 : 1.80))) : 0;
     const bnLtp = Number((bnAnchor + bnStep).toFixed(2));
     const bnChg = Number((((bnLtp - bnPrev) / Math.max(1, bnPrev)) * 100).toFixed(2));
 
@@ -1996,18 +2089,11 @@ function processLiveMarketTick() {
         const oldLtp = Number(s.ltp);
 
         let newLtp = anchor;
-        if (isLiveActive) {
-            // Upstox-style real-time orderbook bid/ask micro-tick around the live exchange anchor price (strictly within ±0.08% of anchor!)
-            const tickUnit = anchor > 2000 ? 0.25 : (anchor > 500 ? 0.10 : 0.05);
-            const phase = (LIVE_TICK_COUNT + idx * 3) % 6;
-            const deltaTicks = phase === 0 ? 2 : (phase === 1 ? -1 : (phase === 2 ? 1 : (phase === 3 ? -2 : (phase === 4 ? 1 : -1))));
-            const candidate = roundToNseTick(oldLtp + deltaTicks * tickUnit);
-            // Keep tightly bound to real NSE exchange anchor price
-            if (Math.abs(candidate - anchor) / Math.max(1, anchor) <= 0.0012) {
-                newLtp = candidate;
-            } else {
-                newLtp = roundToNseTick(anchor + (deltaTicks > 0 ? tickUnit : -tickUnit));
-            }
+        if (useSimJitter) {
+            const tickUnit = anchor > 2000 ? 0.20 : (anchor > 500 ? 0.10 : 0.05);
+            const phase = (LIVE_TICK_COUNT + idx * 3) % 4;
+            const deltaTicks = phase === 0 ? 1 : (phase === 1 ? 0 : (phase === 2 ? -1 : 0));
+            newLtp = roundToNseTick(anchor + deltaTicks * tickUnit);
             BASE_PRICES[sym] = newLtp;
         }
 
@@ -2025,28 +2111,51 @@ function processLiveMarketTick() {
             lastC.low = Math.min(lastC.low, newLtp);
         }
 
-        // Dynamically re-evaluate indicators & strategy levels from live price movement!
+        // LOCK Entry, SL, T1, T2 — ONLY update live LTP and track progress against fixed targets!
         const isBull = s.direction === "BULLISH";
-        const atr = Number(Math.max(0.25, newLtp * 0.0055).toFixed(2));
-        const slDist = Number(Math.max(atr * 1.25, newLtp * 0.0048).toFixed(2));
+        if (!s.entry || !s.stop_loss || !s.target1 || !s.target2) {
+            const atr = Number(Math.max(0.25, newLtp * 0.0055).toFixed(2));
+            const slDist = Number(Math.max(atr * 1.25, newLtp * 0.0048).toFixed(2));
+            s.entry = newLtp;
+            s.stop_loss = Number((isBull ? newLtp - slDist : newLtp + slDist).toFixed(2));
+            s.target1 = Number((isBull ? newLtp + slDist * 1.25 : newLtp - slDist * 1.25).toFixed(2));
+            s.target2 = Number((isBull ? newLtp + slDist * 2.50 : newLtp - slDist * 2.50).toFixed(2));
+        }
 
         s.ltp = newLtp;
         s.prev_close = prev;
         s.change_pct = newChg;
-        s.entry = newLtp;
-        s.stop_loss = Number((isBull ? newLtp - slDist : newLtp + slDist).toFixed(2));
-        s.target1 = Number((isBull ? newLtp + slDist * 1.25 : newLtp - slDist * 1.25).toFixed(2));
-        s.target2 = Number((isBull ? newLtp + slDist * 2.50 : newLtp - slDist * 2.50).toFixed(2));
-        s.vwap = Number((newLtp * (isBull ? 0.9945 : 1.0055)).toFixed(2));
+        if (!s.vwap) {
+            s.vwap = Number((newLtp * (isBull ? 0.9945 : 1.0055)).toFixed(2));
+        }
         s.timestamp = nowTimeStr;
 
-        // Live RVOL & RSI micro-adjustment with orderflow
-        if (isLiveActive && LIVE_TICK_COUNT % 3 === 0) {
-            const moveBoost = newLtp > oldLtp ? 0.02 : -0.01;
-            s.rvol = Number(Math.max(1.25, Math.min(4.5, Number(s.rvol || 1.8) + moveBoost)).toFixed(2));
-            const wasSniper = s.is_sniper_80;
-            s.is_sniper_80 = s.rvol >= 1.75 && Number(s.adx || 22) >= 21.5;
-            if (wasSniper !== s.is_sniper_80) sniperResortNeeded = true;
+        // Track live signal status vs fixed Entry/SL/T1/T2
+        const moveFromEntryPct = Number((((isBull ? (newLtp - s.entry) : (s.entry - newLtp)) / Math.max(1, s.entry)) * 100).toFixed(2));
+        let sigStatusHtml = `<span class="${moveFromEntryPct >= 0 ? 'text-green' : 'text-red'}">Entry ₹${Number(s.entry).toFixed(2)} • Move: ${moveFromEntryPct >= 0 ? '+' : ''}${moveFromEntryPct}%</span>`;
+        if ((isBull && newLtp >= s.target2) || (!isBull && newLtp <= s.target2)) {
+            sigStatusHtml = `<span class="badge badge-green">🎯 TARGET 2 HIT (₹${Number(s.target2).toFixed(2)})</span>`;
+        } else if ((isBull && newLtp >= s.target1) || (!isBull && newLtp <= s.target1)) {
+            sigStatusHtml = `<span class="badge badge-gold">🔒 T1 HIT • MOVE SL TO COST ₹${Number(s.entry).toFixed(2)}</span>`;
+        } else if ((isBull && newLtp <= s.stop_loss) || (!isBull && newLtp >= s.stop_loss)) {
+            sigStatusHtml = `<span class="badge badge-red">🛑 SL HIT (₹${Number(s.stop_loss).toFixed(2)})</span>`;
+        }
+        document.querySelectorAll(`[data-sigstatus-sym="${sym}"]`).forEach(el => {
+            el.innerHTML = sigStatusHtml;
+        });
+
+        // Keep Agent #13 levels synchronized with locked card levels
+        if (Array.isArray(s.agents)) {
+            const ag13 = s.agents.find(a => a.agent_id === 13);
+            if (ag13) {
+                ag13.rationale = `ATR-Protected SL @ ₹${s.stop_loss} | T1 (1:1.25) @ ₹${s.target1} [Book 70% & Lock SL @ Cost] | T2 (1:2.50) @ ₹${s.target2}.`;
+                if (ag13.key_metrics) {
+                    ag13.key_metrics.entry = s.entry;
+                    ag13.key_metrics.stop_loss = s.stop_loss;
+                    ag13.key_metrics.target1 = s.target1;
+                    ag13.key_metrics.target2 = s.target2;
+                }
+            }
         }
 
         const tickUp = newLtp > oldLtp;
@@ -2078,9 +2187,15 @@ function processLiveMarketTick() {
             const det = getStrategySpecificDetails(s, stratKey);
             el.innerHTML = `<strong class="text-cyan">${det.zoneLabel}:</strong> ₹${det.zoneBottom} — ₹${det.zoneTop} | <strong>${det.extraLineLabel}:</strong> ₹${det.extraLinePrice}`;
         });
+
+        document.querySelectorAll(`[data-rationale-sym="${sym}"]`).forEach(el => {
+            const stratKey = el.getAttribute("data-rationale-strat") || "strategy_sniper_80";
+            const det = getStrategySpecificDetails(s, stratKey);
+            el.innerText = det.rationaleText;
+        });
     });
 
-    if (sniperResortNeeded) {
+    if (sniperResortNeeded && !IS_POINTER_ACTIVE_ON_CARDS) {
         renderAllSetupsAndSniper();
         renderSMCStrategiesTab();
     }
@@ -2204,10 +2319,9 @@ function startLiveTickEngine() {
     updateMarketStatusHeaderUI();
     processLiveMarketTick();
     if (LIVE_TICK_TIMER) clearInterval(LIVE_TICK_TIMER);
-    // Sub-second 800ms live tick interval for smooth Upstox-like price movement!
-    LIVE_TICK_TIMER = setInterval(processLiveMarketTick, 800);
-    // Sync external live exchange quotes & newly formed setups every 2 seconds
-    setInterval(syncExternalLiveQuotes, 2000);
+    if (EXTERNAL_SYNC_TIMER) clearInterval(EXTERNAL_SYNC_TIMER);
+    LIVE_TICK_TIMER = setInterval(processLiveMarketTick, 1000);
+    EXTERNAL_SYNC_TIMER = setInterval(syncExternalLiveQuotes, 2000);
 }
 
 // ==================== MAIN INITIALIZATION & SCANNER ====================
@@ -2216,10 +2330,8 @@ window.triggerScanNow = async function() {
     const btn = document.getElementById("btnRunScan");
     if (btn) btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> SCANNING...`;
 
-    await loadLocalLiveYahooFeedScript();
-
     try {
-        const res = await fetch("/api/setups");
+        const res = await fetch(`/api/setups?t=${Date.now()}`, { cache: "no-store" });
         if (res.ok) {
             APP_STATE.isServerAvailable = true;
             const data = await res.json();
@@ -2238,6 +2350,7 @@ window.triggerScanNow = async function() {
         }
     } catch (e) {
         APP_STATE.isServerAvailable = false;
+        await loadLocalLiveYahooFeedScript();
         APP_STATE.allSetups = buildClientSideSetups(APP_STATE.timeframe);
         APP_STATE.allSetups.forEach(s => {
             if (s.ltp > 0) ANCHOR_PRICES[s.symbol] = Number(s.ltp);

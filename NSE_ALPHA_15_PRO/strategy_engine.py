@@ -141,12 +141,19 @@ def generate_realistic_candles(symbol: str, timeframe: str = "5m", count: int = 
     return candles
 
 
-async def fetch_symbol_candles(symbol: str, timeframe: str = "5m", count: int = 120):
+async def fetch_symbol_candles(symbol: str, timeframe: str = "5m", count: int = 120, allow_fallback: bool = True):
     """
     Fetches 100% REAL LIVE NSE intraday candles & exact LTP / Previous Close from Yahoo Finance.
     """
     clean = symbol.upper().replace(".NS", "").strip()
-    yf_sym = "^NSEI" if clean in ("NIFTY", "NSEI") else ("^NSEBANK" if clean in ("BANKNIFTY", "NSEBANK") else f"{clean}.NS")
+    if clean in ("NIFTY", "NIFTY_50", "NSEI"):
+        yf_sym = "^NSEI"
+    elif clean in ("BANKNIFTY", "NSEBANK"):
+        yf_sym = "^NSEBANK"
+    elif clean == "ZOMATO":
+        yf_sym = "ETERNAL.NS"
+    else:
+        yf_sym = f"{clean}.NS"
     interval = "5m" if "5" in str(timeframe).lower() else "15m"
     urls = [
         f"https://query1.finance.yahoo.com/v8/finance/chart/{yf_sym}?interval={interval}&range=5d",
@@ -204,6 +211,8 @@ async def fetch_symbol_candles(symbol: str, timeframe: str = "5m", count: int = 
                             return parsed[-count:]
         except Exception:
             pass
+    if not allow_fallback:
+        return None
     return generate_realistic_candles(clean, timeframe, count)
 
 
@@ -663,6 +672,7 @@ def analyze_stock_complete(symbol: str, candles: list, timeframe: str = "5M", ne
         "adx": adx,
         "rsi": rsi,
         "vwap": vwap,
+        "ema9": ema9,
         "cpr_width_pct": cpr_width_pct,
         "consensus_pct": consensus_pct,
         "bullish_votes": bull_v,

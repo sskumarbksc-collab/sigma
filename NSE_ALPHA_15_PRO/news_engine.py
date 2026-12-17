@@ -4,6 +4,7 @@ Fetches real-time RSS feeds from Economic Times Markets, Moneycontrol & Google N
 Computes NLP sentiment scores and maps news catalysts to specific NSE tickers.
 """
 
+import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -11,17 +12,24 @@ import httpx
 from nse_universe import NSE_ISIN_MAP
 
 BULLISH_KEYWORDS = [
-    "surge", "rally", "jump", "gain", "profit", "beat", "upgrade", "buy", "bull",
+    "surge", "rally", "jump", "gain", "profit", "beat", "upgrade", "buy", "bull", "bullish",
     "breakout", "record high", "order win", "dividend", "bonus", "acquisition",
     "expansion", "strong", "outperform", "soar", "boost", "inflow", "accumulate",
     "approval", "deal", "partner", "growth", "upbeat", "green", "recovery"
 ]
 
+BEARISH_PHRASES = [
+    "negative breakout", "closed below", "falls below", "breaks below", "slip below",
+    "slips below", "trading below", "below 200", "below 50", "profit booking",
+    "selling pressure", "bearish reversal", "death cross", "52-week low"
+]
+
 BEARISH_KEYWORDS = [
-    "crash", "plunge", "fall", "drop", "loss", "miss", "downgrade", "sell", "bear",
-    "slump", "crack", "penalty", "fine", "probe", "raid", "default", "weak", "cut",
+    "crash", "plunge", "fall", "falls", "drop", "drops", "loss", "miss", "downgrade",
+    "sell", "bear", "bearish", "negative", "below", "breakdown", "slump", "crack",
+    "penalty", "fine", "probe", "raid", "default", "weak", "weakness", "cut",
     "outflow", "inflation", "war", "deficit", "warning", "decline", "red", "sink",
-    "tumble", "layoff", "resign", "fraud"
+    "tumble", "layoff", "resign", "fraud", "drag", "pressure", "slip", "slips"
 ]
 
 RSS_FEEDS = [
@@ -38,8 +46,14 @@ _NEWS_CACHE = {
 
 def score_headline_sentiment(title: str, summary: str = ""):
     text = f"{title} {summary}".lower()
-    bull_hits = sum(1 for kw in BULLISH_KEYWORDS if kw in text)
-    bear_hits = sum(1 for kw in BEARISH_KEYWORDS if kw in text)
+    bear_hits = 0
+    for phrase in BEARISH_PHRASES:
+        if phrase in text:
+            bear_hits += 2
+            text = text.replace(phrase, " ")
+
+    bull_hits = sum(1 for kw in BULLISH_KEYWORDS if re.search(rf"\b{re.escape(kw)}\b", text))
+    bear_hits += sum(1 for kw in BEARISH_KEYWORDS if re.search(rf"\b{re.escape(kw)}\b", text))
 
     # Detect mentioned NSE symbols
     matched_symbols = []

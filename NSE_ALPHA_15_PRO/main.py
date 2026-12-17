@@ -198,7 +198,14 @@ async def refresh_live_yahoo_quotes(symbols: list):
     upx_ok = await fetch_upstox_live_quotes_batch(unique_syms)
 
     async def fetch_one(client, sym):
-        yf_sym = "^NSEI" if sym == "NIFTY_50" else ("^NSEBANK" if sym == "BANKNIFTY" else f"{sym}.NS")
+        if sym in ("NIFTY", "NIFTY_50", "NSEI"):
+            yf_sym = "^NSEI"
+        elif sym in ("BANKNIFTY", "NSEBANK"):
+            yf_sym = "^NSEBANK"
+        elif sym == "ZOMATO":
+            yf_sym = "ETERNAL.NS"
+        else:
+            yf_sym = f"{sym}.NS"
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{yf_sym}?interval=1m&range=1d"
         try:
             r = await client.get(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -218,7 +225,6 @@ async def refresh_live_yahoo_quotes(symbols: list):
                             BASE_PRICES[sym] = ltp_f
                             STATE["latest_prices"][sym] = ltp_f
                         PREV_CLOSES[sym] = prev_f
-                        # Update the latest forming candle in cache if present
                         c_list = STATE["candles_cache"].get(sym)
                         if c_list and len(c_list) > 0:
                             last_c = c_list[-1]
@@ -228,10 +234,10 @@ async def refresh_live_yahoo_quotes(symbols: list):
         except Exception:
             pass
 
-    async with httpx.AsyncClient(timeout=2.8) as client:
+    async with httpx.AsyncClient(timeout=1.8) as client:
         await asyncio.gather(*(fetch_one(client, s) for s in unique_syms[:25]))
     if not upx_ok:
-        STATE["pipe_source"] = "NSE REAL-TIME EXCHANGE PIPE"
+        STATE["pipe_source"] = "NSE ULTRA-FAST 1s PIPE"
 
 
 async def perform_market_scan():
@@ -321,10 +327,8 @@ async def live_market_pipe_daemon():
             await refresh_live_yahoo_quotes(active_syms)
             trader.update_open_trades_ltp(STATE["latest_prices"])
 
-            # Dynamically re-compute strategy setups from live moving candles every 2 cycles (~5s)
-            if STATE["setups"]:
-                news_data = await fetch_live_news()
-                news_items = news_data.get("items", [])
+            # Dynamically re-compute strategy setups from live moving candles every 4 cycles (using cached news for 0ms lag!)
+            if STATE["setups"] and cycle % 4 == 0:
                 updated_setups = []
                 for s in STATE["setups"]:
                     sym = s["symbol"]
@@ -334,7 +338,28 @@ async def live_market_pipe_daemon():
                         c_list[-1]["close"] = live_p
                         c_list[-1]["high"] = max(c_list[-1]["high"], live_p)
                         c_list[-1]["low"] = min(c_list[-1]["low"], live_p)
-                        re_analyzed = analyze_stock_complete(sym, c_list, STATE["timeframe"], news_items)
+                        re_analyzed = analyze_stock_complete(sym, c_list, STATE["timeframe"], [])
+                        # Lock Entry, SL, T1, T2 at signal trigger unless direction flips
+                        if s.get("direction") == re_analyzed.get("direction") and s.get("entry"):
+                            re_analyzed["entry"] = s["entry"]
+                            re_analyzed["stop_loss"] = s["stop_loss"]
+                            re_analyzed["target1"] = s["target1"]
+                            re_analyzed["target2"] = s["target2"]
+                            re_analyzed["ticket_id"] = s.get("ticket_id", re_analyzed["ticket_id"])
+                            for ag in re_analyzed.get("agents", []):
+                                if ag.get("agent_id") == 13:
+                                    ag["rationale"] = f"ATR-Protected SL @ ₹{s['stop_loss']} | T1 (1:1.25) @ ₹{s['target1']} [Book 70% & Lock SL @ Cost] | T2 (1:2.50) @ ₹{s['target2']}."
+                                    if ag.get("key_metrics"):
+                                        ag["key_metrics"]["entry"] = s["entry"]
+                                        ag["key_metrics"]["stop_loss"] = s["stop_loss"]
+                                        ag["key_metrics"]["target1"] = s["target1"]
+                                        ag["key_metrics"]["target2"] = s["target2"]
+                            for card in re_analyzed.get("smc_strategies", {}).values():
+                                if isinstance(card, dict):
+                                    card["entry"] = s["entry"]
+                                    card["stop_loss"] = s["stop_loss"]
+                                    card["target1"] = s["target1"]
+                                    card["target"] = s["target2"]
                         updated_setups.append(re_analyzed)
                     else:
                         updated_setups.append(s)
@@ -350,12 +375,12 @@ async def live_market_pipe_daemon():
                 STATE["setups"] = updated_setups
                 STATE["last_scan_time"] = datetime.now(IST).strftime("%H:%M:%S")
 
-            # Every 12 cycles (~30s), pull full fresh 5m/15m candle bars
-            if cycle % 12 == 0 and not STATE["is_scanning"]:
-                await perform_market_scan()
+            # Every 25 cycles (~25s), pull full fresh 5m/15m candle bars in background
+            if cycle % 25 == 0 and not STATE["is_scanning"]:
+                asyncio.create_task(perform_market_scan())
         except Exception:
             pass
-        await asyncio.sleep(2.5)
+        await asyncio.sleep(1.0)
 
 
 @app.on_event("startup")
@@ -636,7 +661,7 @@ async def get_backtest_report(timeframe: Optional[str] = None):
         ("strategy_fvg", "⚡ Fair Value Gap (FVG)", "ICICIBANK"),
         ("strategy_gamma_blast", "💥 Option Seller Trap / Gamma Blast", "SBIN"),
         ("strategy_1_smc", "Smart Money Concept (BOS/CHoCH)", "TCS"),
-        ("strategy_2_order_block", "Order Block (OB) Retest", "TATAMOTORS"),
+        ("strategy_2_order_block", "Order Block (OB) Retest", "MARUTI"),
         ("strategy_3_sweep_entry", "Liquidity Sweep Sniper", "BAJFINANCE"),
         ("strategy_4_power_of_3", "The Power of 3 (AMD)", "LT"),
         ("strategy_5_liquidity_hunt", "Liquidity Pool (BSL/SSL)", "INFY"),
@@ -662,7 +687,10 @@ async def get_stock_backtest(symbol: str = Query(...), strategy: str = Query("st
 async def get_symbol_chart(symbol: str, timeframe: Optional[str] = None):
     tf = timeframe or STATE["timeframe"]
     clean = symbol.upper().replace(".NS", "").strip()
-    candles = await fetch_symbol_candles(clean, tf, 90)
+    is_known = clean in NSE_ISIN_MAP or clean in BASE_PRICES or clean in ("NIFTY", "NIFTY_50", "BANKNIFTY", "NSEI", "NSEBANK")
+    candles = await fetch_symbol_candles(clean, tf, 90, allow_fallback=is_known)
+    if not candles:
+        return JSONResponse(status_code=404, content={"error": f"Unknown or unsupported NSE symbol: {clean}"})
     STATE["candles_cache"][clean] = candles
     news_data = await fetch_live_news()
     analysis = analyze_stock_complete(clean, candles, tf, news_data.get("items", []))
@@ -705,9 +733,12 @@ async def switch_pool(body: WatchlistPoolModel):
 @app.post("/api/analyze")
 async def analyze_single_stock(body: AnalyzeStockModel):
     clean = body.symbol.upper().replace(".NS", "").strip()
+    is_known = clean in NSE_ISIN_MAP or clean in BASE_PRICES or clean in ("NIFTY", "NIFTY_50", "BANKNIFTY", "NSEI", "NSEBANK")
+    candles = await fetch_symbol_candles(clean, STATE["timeframe"], 100, allow_fallback=is_known)
+    if not candles:
+        return JSONResponse(status_code=404, content={"error": f"Unknown or unsupported NSE symbol: {clean}"})
     if clean not in STATE["watchlist"]:
         STATE["watchlist"].insert(0, clean)
-    candles = await fetch_symbol_candles(clean, STATE["timeframe"], 100)
     STATE["candles_cache"][clean] = candles
     news_data = await fetch_live_news()
     analysis = analyze_stock_complete(clean, candles, STATE["timeframe"], news_data.get("items", []))

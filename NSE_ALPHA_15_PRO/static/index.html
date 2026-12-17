@@ -14,7 +14,6 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="dark-theme">
 
@@ -42,9 +41,9 @@
                     <button class="tf-btn" id="tf15mBtn" onclick="switchTimeframe('15M')">15M</button>
                 </div>
                 <select id="selectWatchlistPool" class="terminal-input" style="padding: 5px 8px; font-size: 11.5px; font-family: var(--font-mono);" onchange="switchWatchlistPool(this.value)">
-                    <option value="NIFTY_50" selected>🇮🇳 NIFTY 50 (50 Stocks)</option>
-                    <option value="TOP_15">⚡ Top 15 Scalp</option>
-                    <option value="NSE_FNO_80">🚀 NSE F&O (100+)</option>
+                    <option value="NIFTY_50" selected>NSE NIFTY 50 (50 Stocks)</option>
+                    <option value="TOP_15">Top 15 Scalp</option>
+                    <option value="NSE_FNO_80">NSE F&amp;O (100+)</option>
                 </select>
                 <button class="btn btn-primary btn-sm" id="btnRunScan" onclick="triggerScanNow()">
                     <i class="fa-solid fa-bolt"></i> <span>SCAN</span>
@@ -86,7 +85,7 @@
         <span>|</span>
         <div class="pulse-item">
             <span class="pulse-label">TICK STREAM:</span>
-            <span class="badge badge-red" id="liveTickCounterBadge" onclick="toggleLiveTickStream()" style="cursor:pointer;" title="Auto-Starts at 09:15 AM IST when NSE Market Opens (Click for Manual Paper Test)">🔴 MARKET CLOSED (Auto-Live @ 09:15 AM)</span>
+            <span class="badge badge-red" id="liveTickCounterBadge" onclick="toggleLiveTickStream()" style="cursor:pointer;" title="Auto-Starts at 09:15 AM IST when NSE Market Opens (Click for Manual Paper Test)">🔴 CLOSED (Test Live)</span>
         </div>
         <span>|</span>
         <div class="pulse-item">
@@ -112,51 +111,51 @@
     <main class="terminal-workspace">
 
         <!-- Quick Search & Instant Order Bar -->
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-            <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 240px;">
+        <div class="quick-search-bar">
+            <div class="search-inspect-row">
                 <i class="fa-solid fa-magnifying-glass text-cyan"></i>
-                <input type="text" id="workspaceStockSearch" placeholder="Search any NSE stock (RELIANCE, HDFCBANK, SBIN, TCS, TATAMOTORS, ZOMATO)..." class="terminal-input" style="flex: 1;" onkeydown="if(event.key==='Enter') searchAndInspectStock()">
+                <input type="text" id="workspaceStockSearch" placeholder="Search NSE stock (RELIANCE, HDFCBANK, SBIN, TCS, MARUTI)..." class="terminal-input search-stock-input" onkeydown="if(event.key==='Enter') searchAndInspectStock()">
                 <button class="btn btn-primary btn-sm" onclick="searchAndInspectStock()">
-                    <i class="fa-solid fa-chart-line"></i> Inspect Marked Chart
+                    <i class="fa-solid fa-chart-line"></i> Inspect Chart
                 </button>
             </div>
-            <div style="display: flex; gap: 6px; align-items: center; overflow-x: auto;">
+            <div class="quick-chart-row">
                 <span style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">Quick Chart:</span>
                 <button class="ticker-tag-pill" onclick="openChartModal('RELIANCE', 'strategy_sniper_80')">RELIANCE</button>
                 <button class="ticker-tag-pill" onclick="openChartModal('HDFCBANK', 'strategy_cpr_blast')">HDFCBANK</button>
                 <button class="ticker-tag-pill" onclick="openChartModal('SBIN', 'strategy_fvg')">SBIN</button>
                 <button class="ticker-tag-pill" onclick="openChartModal('TCS', 'strategy_2_order_block')">TCS</button>
-                <button class="ticker-tag-pill" onclick="openChartModal('TATAMOTORS', 'strategy_gamma_blast')">TATAMOTORS</button>
+                <button class="ticker-tag-pill" onclick="openChartModal('MARUTI', 'strategy_gamma_blast')">MARUTI</button>
             </div>
         </div>
 
         <!-- Main Navigation Tabs -->
         <div class="tab-bar">
             <button class="tab-btn sniper-tab active" data-tab="tab-sniper" onclick="switchTab('tab-sniper')">
-                <i class="fa-solid fa-crown text-gold"></i> 👑 80% Sniper Strategy (VIP)
+                <i class="fa-solid fa-crown text-gold"></i> 80% Sniper (VIP)
                 <span class="badge badge-gold" id="sniperCountBadge">82.4% WR</span>
             </button>
             <button class="tab-btn" data-tab="tab-smc" onclick="switchTab('tab-smc')">
-                <i class="fa-solid fa-layer-group text-cyan"></i> 🎯 All 9 Strategies (Fixed)
+                <i class="fa-solid fa-layer-group text-cyan"></i> All 9 Strategies
                 <span class="badge badge-cyan">ZERO-ERROR</span>
             </button>
             <button class="tab-btn" data-tab="tab-autotrade" onclick="switchTab('tab-autotrade')">
-                <i class="fa-solid fa-bolt-lightning text-green"></i> ⚙️ Paper & Upstox Live Trade
+                <i class="fa-solid fa-bolt-lightning text-green"></i> Paper &amp; Upstox
                 <span class="badge badge-green" id="openTradesBadge">0 OPEN</span>
             </button>
             <button class="tab-btn" data-tab="tab-news" onclick="switchTab('tab-news')">
-                <i class="fa-solid fa-newspaper text-cyan"></i> 📰 Live Market News
+                <i class="fa-solid fa-newspaper text-cyan"></i> Live News
                 <span class="badge badge-cyan" id="newsCountBadge">LIVE</span>
             </button>
             <button class="tab-btn" data-tab="tab-setups" onclick="switchTab('tab-setups')">
-                <i class="fa-solid fa-satellite-dish text-purple"></i> 📡 All 15-Agent Setups
+                <i class="fa-solid fa-satellite-dish text-purple"></i> 15-Agent Setups
                 <span class="badge badge-purple" id="allSetupsBadge">LIVE</span>
             </button>
             <button class="tab-btn" data-tab="tab-backtest" onclick="switchTab('tab-backtest')">
-                <i class="fa-solid fa-chart-column text-yellow"></i> 📈 Real 100-Trade Backtest
+                <i class="fa-solid fa-chart-column text-yellow"></i> 100-Trade Backtest
             </button>
             <button class="tab-btn" data-tab="tab-agents" onclick="switchTab('tab-agents')">
-                <i class="fa-solid fa-users-viewfinder text-cyan"></i> 🤖 15 AI Agents
+                <i class="fa-solid fa-users-viewfinder text-cyan"></i> 15 AI Agents
             </button>
         </div>
 
@@ -729,9 +728,8 @@
     </div>
 
     <!-- Toast Notification Container -->
-    <div id="toastContainer" style="position: fixed; bottom: 72px; right: 16px; z-index: 300; display: flex; flex-direction: column; gap: 8px; max-width: 360px;"></div>
+    <div id="toastContainer" style="position: fixed; top: 64px; right: 14px; z-index: 300; display: flex; flex-direction: column; gap: 8px; max-width: min(350px, calc(100vw - 28px)); pointer-events: none;"></div>
 
     <script src="app.js"></script>
-    <script src="/static/app.js"></script>
 </body>
 </html>
